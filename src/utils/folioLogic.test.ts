@@ -388,3 +388,38 @@ test('Supabase vault helpers strictly validate item IDs, sanitize storage paths,
   assert.equal(validateCustomerAuthInput('user@example.com', 'strongpass9', 'signup'), null);
 });
 
+import digitalLabHandler from '../../netlify/functions/digital-lab.ts';
+
+test('Netlify Function serves health/status and rejects unauthenticated protected routes', async () => {
+  const healthRes = await digitalLabHandler(
+    new Request('https://example.netlify.app/.netlify/functions/digital-lab?route=/health')
+  );
+  assert.equal(healthRes.status, 200);
+  const healthJson = (await healthRes.json()) as { ok: boolean; paymentEnabled: boolean };
+  assert.equal(healthJson.ok, true);
+  assert.equal(healthJson.paymentEnabled, false);
+
+  const statusRes = await digitalLabHandler(
+    new Request('https://example.netlify.app/.netlify/functions/digital-lab?route=/digital-lab/status')
+  );
+  assert.equal(statusRes.status, 200);
+  const statusJson = (await statusRes.json()) as { bucketName: string; paymentEnabled: boolean };
+  assert.equal(statusJson.bucketName, 'digital-lab-paid');
+  assert.equal(statusJson.paymentEnabled, false);
+
+  const unauthAccess = await digitalLabHandler(
+    new Request('https://example.netlify.app/.netlify/functions/digital-lab?route=/digital-lab/my-access')
+  );
+  assert.equal(unauthAccess.status, 401);
+
+  const unauthDownload = await digitalLabHandler(
+    new Request('https://example.netlify.app/.netlify/functions/digital-lab?route=/digital-lab/download-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId: 'guide-01' }),
+    })
+  );
+  assert.equal(unauthDownload.status, 401);
+});
+
+
